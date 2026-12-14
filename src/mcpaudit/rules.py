@@ -89,7 +89,16 @@ SIGNALS = {
         # Shell-invoking sinks only. A bare spawn()/execFile() with an argument
         # array and no shell is the safe pattern and is deliberately not flagged.
         (_rx(r"execSync\(|child_process\.\w*exec|\bcp\.exec\(|\beval\(|shell\s*:\s*true"), "js"),
-        (_rx(r"os\.system\(|subprocess\.\w+\([^)]*shell\s*=\s*True|os\.popen\(|\beval\(|\bexec\("), "py"),
+        # The common idiom: exec/execSync destructured from child_process, often
+        # wrapped as execAsync = promisify(exec) (e.g. CVE-2025-53107). The bare
+        # exec(...) call is ambiguous with RegExp.prototype.exec, so flag the
+        # import / promisify line instead. execFile is excluded by \b.
+        (_rx(r"""\{[^}]*\bexec(?:Sync)?\b[^}]*\}\s*=\s*require\(\s*["'](?:node:)?child_process"""), "js"),
+        (_rx(r"""import\s*\{[^}]*\bexec(?:Sync)?\b[^}]*\}\s*from\s*["'](?:node:)?child_process"""), "js"),
+        (_rx(r"promisify\(\s*(?:\w+\.)?exec\s*\)"), "js"),
+        # `.*` (not `[^)]*`) so nested calls like " ".join(args) don't hide shell=True.
+        (_rx(r"os\.system\(|subprocess\.\w+\(.*shell\s*=\s*True|os\.popen\(|\beval\(|\bexec\("), "py"),
+        (_rx(r"create_subprocess_shell\("), "py"),
         (_rx(r"exec\.Command\([^)]*(?:sh|bash|-c)"), "go"),
     ],
     # The server is backed by a cloud / service / data credential. When this

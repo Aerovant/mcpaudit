@@ -94,3 +94,38 @@ def test_cli_exit_codes_and_json(capsys, tmp_path):
     missing = tmp_path / "nope"
     # a missing path scans as empty, not an error
     assert main([str(missing)]) == 0
+
+
+def _exec_hit(line, lang):
+    from mcpaudit.rules import SIGNALS
+    return any(rx.search(line) for rx, lg in SIGNALS["exec_sink"] if lg in (None, lang))
+
+
+def test_exec_sink_catches_destructured_and_promisified_child_process_exec():
+    # The CVE-2025-53107 shape (git-mcp-server): execAsync = promisify(exec).
+    for line in ("const { exec } = require('child_process');",
+                 "const { exec, spawn } = require(\"node:child_process\");",
+                 "import { execSync } from 'child_process';",
+                 "import { exec as run } from 'node:child_process';",
+                 "const execAsync = promisify(exec);",
+                 "const execAsync = util.promisify(child_process.exec);"):
+        assert _exec_hit(line, "js"), line
+
+
+def test_exec_sink_ignores_safe_child_process_and_regexp_exec():
+    for line in ("const { execFile, spawn } = require('child_process');",
+                 "import { spawn } from 'node:child_process';",
+                 "const run = promisify(execFile);",
+                 "const m = pattern.exec(input);",
+                 "spawn('git', ['log', ref]);"):
+        assert not _exec_hit(line, "js"), line
+
+
+def test_exec_sink_python_shell_variants():
+    for line in ("subprocess.run(' '.join(args), shell=True)",
+                 "proc = await asyncio.create_subprocess_shell(cmd)"):
+        assert _exec_hit(line, "py"), line
+    for line in ("proc = await asyncio.create_subprocess_exec('git', 'log', ref)",
+                 "subprocess.run(['git', 'log', ref])",
+                 "subprocess.run(cmd, shell=False)"):
+        assert not _exec_hit(line, "py"), line
