@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- MCP002: catch `exec`/`execSync` destructured or imported from `child_process`
+  and `promisify(exec)` (the CVE-2025-53107 shape), Python
+  `asyncio.create_subprocess_shell`, and `shell=True` after a nested call such as
+  `" ".join(args)`. These were previously missed.
+
 ## 0.2.0
 
 - Add `--skill` mode: static triage for agent SKILL.md packages before install.
