@@ -129,3 +129,63 @@ def test_exec_sink_python_shell_variants():
                  "subprocess.run(['git', 'log', ref])",
                  "subprocess.run(cmd, shell=False)"):
         assert not _exec_hit(line, "py"), line
+
+
+def _scan_src(tmp_path, name, src):
+    (tmp_path / name).write_text(src)
+    return _ids(analyze_repo(str(tmp_path))[1])
+
+
+def test_mcp004_fires_on_localhost_http_without_origin_check(tmp_path):
+    # DNS rebinding targets localhost-bound servers (CVE-2025-66414): a
+    # loopback bind alone is not a mitigation.
+    ids = _scan_src(tmp_path, "server.ts",
+                    'import express from "express";\n'
+                    'import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";\n'
+                    'const app = express();\n'
+                    'app.listen(3000, "127.0.0.1");\n')
+    assert "MCP004" in ids
+    assert "MCP001" not in ids  # not exposed on all interfaces
+
+
+def test_mcp004_silent_with_sdk_host_validation(tmp_path):
+    ids = _scan_src(tmp_path, "server.ts",
+                    'import { hostHeaderValidation } from "@modelcontextprotocol/sdk/server/middleware.js";\n'
+                    'const app = express();\n'
+                    'app.use(hostHeaderValidation(["localhost"]));\n'
+                    'app.listen(3000, "127.0.0.1");\n')
+    assert "MCP004" not in ids
+
+
+def test_mcp004_create_mcp_express_app_only_mitigates_localhost(tmp_path):
+    local = tmp_path / "local"
+    local.mkdir()
+    assert "MCP004" not in _scan_src(local, "server.ts",
+                                     'const app = createMcpExpressApp();\n'
+                                     'app.listen(3000, "127.0.0.1");\n')
+    exposed = tmp_path / "exposed"
+    exposed.mkdir()
+    # The SDK default protection applies only to localhost binds.
+    assert "MCP004" in _scan_src(exposed, "server.ts",
+                                 'const app = createMcpExpressApp();\n'
+                                 'app.listen(3000, "0.0.0.0");\n')
+
+
+def test_stdio_server_using_aiohttp_client_is_not_http_transport(tmp_path):
+    ids = _scan_src(tmp_path, "server.py",
+                    "import aiohttp\n"
+                    "from mcp.server.fastmcp import FastMCP\n"
+                    "mcp = FastMCP('weather')\n"
+                    "async def fetch(url):\n"
+                    "    async with aiohttp.ClientSession() as s:\n"
+                    "        return await s.get(url)\n"
+                    "mcp.run()\n")
+    assert "MCP004" not in ids
+
+
+def test_aiohttp_web_server_is_http_transport(tmp_path):
+    ids = _scan_src(tmp_path, "server.py",
+                    "from aiohttp import web\n"
+                    "app = web.Application()\n"
+                    "web.run_app(app, host='127.0.0.1', port=8080)\n")
+    assert "MCP004" in ids
