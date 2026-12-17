@@ -43,8 +43,16 @@ Scan many at once:
 | MCP001 | critical | HTTP/SSE transport binds all interfaces with no auth wired |
 | MCP002 | high | Shell-exec sink (`exec`/`execSync`/`shell:true`/`os.system`/`shell=True`/`eval`) in a handler |
 | MCP003 | high/medium | Authentication opt-in and defaulting off |
-| MCP004 | medium | HTTP transport with no Origin / DNS-rebinding validation |
+| MCP004 | medium | HTTP transport with no Origin / DNS-rebinding validation — **including localhost-only binds** |
 | MCP005 | low | Possible cleartext credential handling |
+| MCP006 | critical | MCP001 exposure on a server backed by a cloud/service credential |
+
+MCP004 is not limited to `0.0.0.0` binds. DNS rebinding is how a web page
+reaches a server on `127.0.0.1`, so a loopback bind is not a mitigation
+(CVE-2025-66414, CVE-2025-49596). It stays silent when Origin/Host validation is
+present, including the TS SDK's `hostHeaderValidation()` and, for localhost
+binds only, `createMcpExpressApp()` (SDK >= 1.24.0). It does not check the SDK
+version, so a pinned pre-1.24.0 SDK using `createMcpExpressApp()` is not flagged.
 
 MCP001 is the combination that matters: a network transport **and** an
 all-interfaces bind **and** no authentication wired into the routes. A single

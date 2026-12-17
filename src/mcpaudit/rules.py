@@ -59,7 +59,9 @@ SIGNALS = {
     "http_transport": [
         (_rx(r"SSEServerTransport|StreamableHTTPServerTransport|streamableHttp"), None),
         (_rx(r"express\(\)|app\.listen\(|createServer\("), "js"),
-        (_rx(r"uvicorn\.run\(|FastAPI\(|Starlette\(|starlette|aiohttp|Flask\(|HTTPServer\("), "py"),
+        # aiohttp only as a *server* (aiohttp.web / web.Application): the client-only
+        # `import aiohttp` is common in stdio servers and is not a listening transport.
+        (_rx(r"uvicorn\.run\(|FastAPI\(|Starlette\(|starlette|aiohttp\.web|from\s+aiohttp\s+import\s+web\b|Flask\(|HTTPServer\("), "py"),
         (_rx(r"http\.ListenAndServe\(|gin\.|mux\.|chi\."), "go"),
     ],
     # Auth is opt-in and defaults off.
@@ -83,6 +85,14 @@ SIGNALS = {
         (_rx(r"is_valid_origin|validate_origin|check_origin|is_potential_dns_rebinding"), None),
         (_rx(r"allowed[_ ]?hosts|allowedHosts|buildDefaultAllowedHosts"), None),
         (_rx(r"DNSRebindingProtection|enableDnsRebindingProtection"), None),
+        # TS SDK >= 1.24.0 middleware for custom Express apps (GHSA-w48q-cv73-mx4w).
+        (_rx(r"hostHeaderValidation\("), "js"),
+    ],
+    # TS SDK >= 1.24.0 createMcpExpressApp() enables DNS-rebinding protection by
+    # default, but only when bound to localhost — so it mitigates MCP004 only
+    # when no all-interfaces bind is present.
+    "sdk_localhost_guard": [
+        (_rx(r"createMcpExpressApp\("), "js"),
     ],
     # Command/code execution sinks.
     "exec_sink": [
@@ -145,7 +155,10 @@ RULES = {
         "medium",
         "HTTP transport with no Origin / DNS-rebinding validation",
         "Validate the Origin header and the Host against an allow-list so a browser-based "
-        "DNS-rebinding attack cannot reach a local server.",
+        "DNS-rebinding attack cannot reach the server. This applies to localhost-only "
+        "servers too: DNS rebinding is how a web page reaches 127.0.0.1 "
+        "(CVE-2025-66414, CVE-2025-49596). On the TS SDK, use >= 1.24.0 with "
+        "createMcpExpressApp() or hostHeaderValidation().",
     ),
     "MCP005": (
         "low",
