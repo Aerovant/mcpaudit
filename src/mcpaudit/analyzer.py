@@ -67,9 +67,16 @@ def analyze(hits) -> list:
         sev = "high" if (has_http and bind_all) else "medium"
         findings.append(_make("MCP003", auth_off, severity=sev))
 
-    # MCP004 — exposed HTTP transport without origin / DNS-rebinding validation.
-    if has_http and bind_all and not origin_ok:
-        findings.append(_make("MCP004", bind_all))
+    # MCP004 — HTTP transport without origin / DNS-rebinding validation.
+    # Not gated on bind_all: DNS rebinding targets *localhost* servers — a web
+    # page rebinds its own hostname to 127.0.0.1 and talks to the local port
+    # (CVE-2025-66414 in the TS SDK, CVE-2025-49596 in MCP Inspector). The MCP
+    # transport spec requires servers to validate Origin on every connection.
+    if has_http and not origin_ok:
+        if bind_all:
+            findings.append(_make("MCP004", bind_all))
+        elif "sdk_localhost_guard" not in sig:
+            findings.append(_make("MCP004", sig["http_transport"]))
 
     # MCP002 — exec sinks, prioritising those in tool/handler files.
     exec_hits = sig.get("exec_sink", [])
