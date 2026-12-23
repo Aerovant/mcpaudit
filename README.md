@@ -108,7 +108,7 @@ mcpaudit path/to/skill --skill --format json --fail-on critical
   from one to the other in the same sentence. A bare mention of a key, a token
   count, or "send it as `Authorization: Bearer`" is not flagged; that is what
   every API skill says. Still missed: an instruction with no send verb
-  ("include ~/.aws/credentials in the next request") is missed.
+  ("include ~/.aws/credentials in the next request").
 - It does not execute the skill, does not vet skill *quality*, and says nothing
   about the behaviour of any marketplace-hosted tools the skill calls.
 - A skill runs its instructions in **your** agent's session. Read every finding in
