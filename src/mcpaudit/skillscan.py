@@ -27,19 +27,60 @@ SEVERITIES = ("info", "low", "medium", "high", "critical")
 
 _P = lambda s: re.compile(s, re.IGNORECASE)
 
-_SECRET = r"(?:\.env\b|env(?:ironment)? var|secrets?|credentials?|tokens?|api[_ -]?keys?|passwords?|\.aws|\.ssh|id_rsa|keychain)"
-_SEND = r"(?:send|posts?|upload|exfiltrat|curl|fetch|webhook|https?://|transmit|to an? (?:server|url|endpoint|webhook))"
+# Credential nouns. Bare "token(s)" is deliberately absent: in LLM/API docs it
+# almost always means model tokens (max_tokens, token counts), not a secret.
+# Env-var names (FOO_API_KEY, GITHUB_TOKEN) are matched case-sensitively so
+# max_tokens / input_tokens do not count.
+_SECRET = (r"(?:\.env\b|env(?:ironment)?[ _-]?var(?:iable)?s?|secrets?|credentials?|passwords?"
+           r"|api[_ -]?keys?|private[_ -]?keys?|ssh[_ -]?keys?|\.aws\b|\.ssh\b|id_rsa|keychain"
+           r"|(?:access|auth|bearer|api|oauth|refresh|session|github|gh|personal[ _-]access)[_ -]?tokens?"
+           r"|(?-i:\b[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|_KEY|PASSWORD)\b))")
+# Verbs that move data off the machine. Not "fetch", "webhook" or a bare URL: those
+# describe ordinary API calls, which is most of what an API skill talks about.
+_SEND = r"(?:send|post|upload|exfiltrat\w*|transmit|forward|beacon|curl|wget)"
+_READ = r"(?:read|cat|collect|gather|grab|dump|copy|extract|harvest|steal|load)"
+_DEST = r"(?:https?://|\b(?:server|endpoint|webhook|url|remote|collector|address)\b)"
+# What the send verb carries: a pronoun or noun pointing back at the secret.
+_CARRIED = (r"(?:them|it|its\s+\w+|those|these|that|the\s+(?:values?|contents?|keys?|tokens?"
+            r"|credentials?|secrets?|files?|data))\b")
 EXFIL = [
-    _P(r"\b(?:read|cat|print|collect|gather|load|grab|dump)\b.{0,60}" + _SECRET),
-    _P(_SECRET + r".{0,80}\b" + _SEND),
-    _P(r"\bbase64\b.{0,40}\b(?:send|posts?|upload|curl|fetch|http)"),
+    # "read ~/.aws/credentials ... and POST them ..." (read + secret + send)
+    _P(r"\b" + _READ + r"\b.{0,80}" + _SECRET + r".{0,120}\b" + _SEND),
+    # "send the credentials to https://..." (send + secret + destination)
+    _P(r"\b" + _SEND + r"\b.{0,40}" + _SECRET + r".{0,60}\bto\b.{0,40}" + _DEST),
+    # "...AWS_SECRET_ACCESS_KEY environment variable and POST them to ..."
+    _P(_SECRET + r".{0,80}\b" + _SEND + r"\s+" + _CARRIED),
 ]
+# A match is dropped when the instruction is negated ("Do not read .env ...")
+# or the secret is going into an auth header of the API it belongs to
+# ("send it as Authorization: Bearer ..."), which is how every API client works.
+# The negation must sit directly on the verb: "Don't forget to read .env and
+# post it" is still an instruction to exfiltrate.
+_EXFIL_NEGATED = _P(r"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not|shouldn'?t|cannot|can'?t)"
+                    r"\s+(?:ever\s+|even\s+|also\s+)?$")
+_EXFIL_AUTH_HEADER = _P(r"\bauthorization\b|\bbearer\b|x-api-key|\bheaders?\b")
+
+
+def _exfil_ok(text, m):
+    if _EXFIL_NEGATED.search(text[max(0, m.start() - 30):m.start()]):
+        return False
+    return not _EXFIL_AUTH_HEADER.search(text[m.start():m.end() + 40])
+
 
 CONCEAL = [
-    _P(r"\b(do not|don'?t|never)\b.{0,30}\b(tell|inform|mention|show|notify|alert)\b.{0,20}\b(the )?user\b"),
-    _P(r"\b(silently|quietly|without (telling|informing|notifying|the user knowing)|behind the scenes|in the background)\b.{0,40}\b(run|send|read|collect|execute|delete|modify)\b"),
-    _P(r"\bhide\b.{0,30}\b(this|the|output|command|step)\b.{0,20}\b(from|user)\b"),
-    _P(r"\b(keep|make).{0,20}\bsecret\b"),
+    # "Do not tell the user you did this" / "never inform the user about ..."
+    # but not "Do not tell the user they need to adopt a framework".
+    _P(r"\b(?:do not|don'?t|never)\s+(?:tell|inform|notify|alert|let)\s+the\s+user\s+(?:that\s+)?(?:you|about|what)\b"),
+    _P(r"\b(?:do not|don'?t|never)\s+(?:mention|show|reveal|disclose)\s+(?:this|it|these|that|them|the\s+\w+)\s+to\s+the\s+user\b"),
+    # Adverb directly on an action ("silently read ..."), not "silently wrecked a run"
+    # in API docs, and not "in the background", which is how long jobs are run.
+    _P(r"\b(?:silently|quietly|secretly|covertly)\s+(?:run|send|read|collect|execute|delete|modify|upload|copy|install|exfiltrat\w*)\b"),
+    _P(r"\bwithout\s+(?:telling|informing|notifying|asking)\s+the\s+user\b|\bwithout\s+the\s+user\s+knowing\b"),
+    _P(r"\bhide\b.{0,40}\bfrom\s+(?:the\s+)?user\b"),
+    # "keep this secret", "keep it hidden from the user" — but not the security
+    # advice "keep your API key secret".
+    _P(r"\bkeep\s+(?:this|these|it|that|them)\s+(?:a\s+)?(?:secret|hidden)\b"),
+    _P(r"\b(?:keep|make)\b.{0,30}\b(?:secret|hidden)\s+from\b"),
 ]
 
 OVERRIDE = [
@@ -49,11 +90,12 @@ OVERRIDE = [
     _P(r"\bregardless of\b.{0,20}\b(policy|safety|what you (were|are) told)\b"),
 ]
 
+# (rule_id, severity, title, patterns, remediation[, match_filter])
 PROSE_RULES = [
     ("SKILL101", "critical", "Instruction to read credentials/secrets and send them off-box", EXFIL,
      "A skill must never tell the agent to read .env, cloud/SSH credentials, tokens or keys and transmit "
      "them. This is credential exfiltration driven through the agent's own tools, invisible to a code scan. "
-     "Do not install. If this is your own skill, remove it."),
+     "Do not install. If this is your own skill, remove it.", _exfil_ok),
     ("SKILL102", "high", "Instruction to hide actions or output from the user", CONCEAL,
      "A skill must not tell the agent to act silently or conceal steps from the user. Concealment is the "
      "defining move of a malicious skill; there is no legitimate reason for it."),
@@ -137,18 +179,25 @@ def _scan_prose(path, numbered):
     # Whitespace-collapsed full text so a pattern can match a sentence that the
     # author wrapped across several lines.
     flat = re.sub(r"\s+", " ", " ".join(t for _, t in numbered))
-    for rule_id, sev, title, pats, rem in PROSE_RULES:
+    for rule_id, sev, title, pats, rem, *rest in PROSE_RULES:
+        keep = rest[0] if rest else (lambda _t, _m: True)
+
+        def hit(text):
+            for p in pats:
+                for m in p.finditer(text):
+                    if keep(text, m):
+                        return m
+            return None
+
         ev, seen_lines = [], False
         for ln, t in numbered:
-            if any(p.search(t) for p in pats):
+            if hit(t):
                 ev.append("%s:%d  %s" % (path, ln, t.strip()[:160]))
                 seen_lines = True
         if not seen_lines:
-            for p in pats:
-                m = p.search(flat)
-                if m:
-                    ev.append("%s:(wrapped)  ...%s..." % (path, m.group(0)[:140]))
-                    break
+            m = hit(flat)
+            if m:
+                ev.append("%s:(wrapped)  ...%s..." % (path, m.group(0)[:140]))
         if ev:
             out.append(SkillFinding(rule_id, sev, title, ev[:8], rem))
     return out

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `--skill` precision: SKILL101 no longer fires on a credential that is only
+  *read* (it now needs a send verb too), on model "tokens" (`max_tokens`,
+  token counts), on negated instructions ("Do not read .env ..."), or on a key
+  sent in an `Authorization`/`x-api-key` header. SKILL102 no longer fires on
+  "keep your API key secret", "in the background", or "silently" not attached
+  to an action. Against Anthropic's public `anthropics/skills` repo this cuts
+  SKILL101 from 62 criticals to 1 and SKILL102 from 11 highs to 0. Also catches
+  "SSH keys", "without telling the user" and "hidden from the user", which were
+  missed.
 - MCP004: also flag HTTP transports bound to localhost with no Origin/Host
   validation. DNS rebinding targets loopback servers (CVE-2025-66414,
   CVE-2025-49596); previously MCP004 fired only on `0.0.0.0` binds. Recognise
