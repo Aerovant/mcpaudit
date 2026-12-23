@@ -98,7 +98,9 @@ SIGNALS = {
     "exec_sink": [
         # Shell-invoking sinks only. A bare spawn()/execFile() with an argument
         # array and no shell is the safe pattern and is deliberately not flagged.
-        (_rx(r"execSync\(|child_process\.\w*exec|\bcp\.exec\(|\beval\(|shell\s*:\s*true"), "js"),
+        # eval( only as a free call: not page.$eval()/frame.eval() (Puppeteer/
+        # Playwright), and child_process.exec only — not the safe .execFile().
+        (_rx(r"execSync\(|child_process\.exec(?:Sync)?\(|\bcp\.exec\(|(?<![\w.$])eval\(|shell\s*:\s*true"), "js"),
         # The common idiom: exec/execSync destructured from child_process, often
         # wrapped as execAsync = promisify(exec) (e.g. CVE-2025-53107). The bare
         # exec(...) call is ambiguous with RegExp.prototype.exec, so flag the
@@ -107,9 +109,17 @@ SIGNALS = {
         (_rx(r"""import\s*\{[^}]*\bexec(?:Sync)?\b[^}]*\}\s*from\s*["'](?:node:)?child_process"""), "js"),
         (_rx(r"promisify\(\s*(?:\w+\.)?exec\s*\)"), "js"),
         # `.*` (not `[^)]*`) so nested calls like " ".join(args) don't hide shell=True.
-        (_rx(r"os\.system\(|subprocess\.\w+\(.*shell\s*=\s*True|os\.popen\(|\beval\(|\bexec\("), "py"),
+        # eval/exec only as the builtins: not method calls such as SQLModel's
+        # session.exec(select(...)) or torch's model.eval(), and not `def exec(`.
+        (_rx(r"os\.system\(|subprocess\.\w+\(.*shell\s*=\s*True|os\.popen\("
+             r"|(?<![\w.])(?<!def )(?:eval|exec)\(|builtins\.(?:eval|exec)\("), "py"),
         (_rx(r"create_subprocess_shell\("), "py"),
-        (_rx(r"exec\.Command\([^)]*(?:sh|bash|-c)"), "go"),
+        # Only when the program is a shell (sh/bash/zsh/dash/ksh, cmd.exe), or a
+        # variable named *shell* run with -c. The old `[^)]*(?:sh|...)` matched any
+        # argument containing "sh" (git push, git show), and missed CommandContext.
+        (_rx(r"""exec\.Command(?:Context)?\(\s*(?:\w+\s*,\s*)?"""
+             r"""(?:["`](?:/usr)?(?:/bin/)?(?:ba|z|da|k)?sh["`]|["`]cmd(?:\.exe)?["`]"""
+             r"""|\w*shell\w*\s*,\s*["`][-/]c["`])"""), "go"),
     ],
     # The server is backed by a cloud / service / data credential. When this
     # combines with an exposed, unauthenticated transport, the impact is access
