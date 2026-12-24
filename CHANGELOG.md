@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- MCP004 precision: recognise the Origin guards the official reference servers
+  (`modelcontextprotocol/servers`) use: `origin_allowed(...)`,
+  `*OriginMiddleware(...)` / `add_middleware(*OriginMiddleware)`, and
+  `localhostOriginValidation` / `localhostHostValidation` from
+  `@modelcontextprotocol/node`. Previously MCP004 flagged 6 of the 7 servers
+  there although each validates Origin. Call sites and exact names only:
+  `disableOriginValidation`, an uncalled `function validateOrigin`, and CORS
+  config still do not count.
 - MCP007 (new): HTTP/SSE MCP server on an SDK version with a published
   DNS-rebinding advisory: `@modelcontextprotocol/sdk` < 1.24.0
   (CVE-2025-66414, GHSA-w48q-cv73-mx4w) or Python `mcp` < 1.23.0
