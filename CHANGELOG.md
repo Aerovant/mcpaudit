@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- MCP004 precision: recognise the Origin guards the official reference servers
+  (`modelcontextprotocol/servers`) use: `origin_allowed(...)`,
+  `*OriginMiddleware(...)` / `add_middleware(*OriginMiddleware)`, and
+  `localhostOriginValidation` / `localhostHostValidation` from
+  `@modelcontextprotocol/node`. Previously MCP004 flagged 6 of the 7 servers
+  there although each validates Origin. Call sites and exact names only:
+  `disableOriginValidation`, an uncalled `function validateOrigin`, and CORS
+  config still do not count.
 - `--skill` precision: SKILL101 no longer fires on a credential that is only
   *read* (it now needs a send verb too), on model "tokens" (`max_tokens`,
   token counts), on negated instructions ("Do not read .env ..."), or on a key

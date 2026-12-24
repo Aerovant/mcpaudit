@@ -87,6 +87,15 @@ SIGNALS = {
         (_rx(r"DNSRebindingProtection|enableDnsRebindingProtection"), None),
         # TS SDK >= 1.24.0 middleware for custom Express apps (GHSA-w48q-cv73-mx4w).
         (_rx(r"hostHeaderValidation\("), "js"),
+        # Hand-written or SDK Origin guards as named in the official reference
+        # servers (modelcontextprotocol/servers): origin_allowed(),
+        # LocalhostOriginMiddleware, localhostOriginValidation /
+        # localhostHostValidation from @modelcontextprotocol/node. Deliberately
+        # not CORS settings (allow_origins / cors({origin})): CORS does not stop
+        # a rebinding page, since the request is same-origin to the browser.
+        # Call sites only, and exact names: "disableOriginValidation" must not count.
+        (_rx(r"(?<!def )\borigin_allowed\(|\w*OriginMiddleware\s*\(|add_middleware\(\s*\w*OriginMiddleware"
+             r"|\blocalhost(?:Origin|Host)Validation\b|(?<!function )\bvalidateOrigin\("), None),
     ],
     # TS SDK >= 1.24.0 createMcpExpressApp() enables DNS-rebinding protection by
     # default, but only when bound to localhost — so it mitigates MCP004 only

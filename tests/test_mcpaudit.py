@@ -1,3 +1,4 @@
+import pytest
 import json
 import os
 
@@ -189,3 +190,37 @@ def test_aiohttp_web_server_is_http_transport(tmp_path):
                     "app = web.Application()\n"
                     "web.run_app(app, host='127.0.0.1', port=8080)\n")
     assert "MCP004" in ids
+
+
+# --- MCP004 recognises the Origin guards used by the official reference servers ---
+
+@pytest.mark.parametrize("name,src", [
+    ("transport.py",
+     "import uvicorn\nfrom starlette.datastructures import Headers\n"
+     "app = LocalhostOriginMiddleware(server.streamable_http_app(host=host))\n"
+     "uvicorn.run(app, host='127.0.0.1')\n"),
+    ("sse.ts",
+     "import { localhostOriginValidation } from '@modelcontextprotocol/node';\n"
+     "const app = express();\napp.use(localhostOriginValidation());\napp.listen(3001, '127.0.0.1');\n"),
+    ("server.py",
+     "import uvicorn\napp = Starlette()\napp.add_middleware(LocalhostOriginMiddleware)\n"
+     "uvicorn.run(app, host='127.0.0.1')\n"),
+])
+def test_mcp004_silent_with_reference_server_origin_guards(tmp_path, name, src):
+    (tmp_path / name).write_text(src)
+    _, findings = analyze_repo(str(tmp_path))
+    assert "MCP004" not in _ids(findings)
+
+
+@pytest.mark.parametrize("src", [
+    # A flag that turns validation off is not a mitigation.
+    "const app = express();\nconst opts = { disableOriginValidation: true };\napp.listen(3001, '127.0.0.1');\n",
+    # Defining a guard without calling it is not a mitigation.
+    "const app = express();\nfunction validateOrigin(o) { return true; }\napp.listen(3001, '127.0.0.1');\n",
+    # CORS is not DNS-rebinding protection.
+    "const app = express();\napp.use(cors({ origin: 'http://localhost:3000' }));\napp.listen(3001, '127.0.0.1');\n",
+])
+def test_mcp004_still_fires_without_a_real_origin_guard(tmp_path, src):
+    (tmp_path / "server.ts").write_text(src)
+    _, findings = analyze_repo(str(tmp_path))
+    assert "MCP004" in _ids(findings)
