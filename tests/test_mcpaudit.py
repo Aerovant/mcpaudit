@@ -224,3 +224,78 @@ def test_mcp004_still_fires_without_a_real_origin_guard(tmp_path, src):
     (tmp_path / "server.ts").write_text(src)
     _, findings = analyze_repo(str(tmp_path))
     assert "MCP004" in _ids(findings)
+
+# --- MCP007: MCP SDK version with a published DNS-rebinding advisory ------------
+
+_TS_HTTP = ("import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';\n"
+            "app.listen(3000, '127.0.0.1');\n")
+_PY_HTTP = 'from mcp.server.fastmcp import FastMCP\nmcp = FastMCP("x")\nimport uvicorn\nuvicorn.run(app, host="127.0.0.1")\n'
+
+
+def _repo(tmp_path, files):
+    for name, body in files.items():
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body)
+    _, findings = analyze_repo(str(tmp_path))
+    return {f.rule_id: f for f in findings}
+
+
+def test_mcp007_npm_lockfile_old_sdk_is_medium(tmp_path):
+    lock = json.dumps({"lockfileVersion": 3, "packages": {
+        "node_modules/@modelcontextprotocol/sdk": {"version": "1.20.2"}}})
+    f = _repo(tmp_path, {"server.ts": _TS_HTTP, "package-lock.json": lock,
+                         "package.json": json.dumps({"dependencies": {"@modelcontextprotocol/sdk": "^1.20.0"}})})
+    assert f["MCP007"].severity == "medium"
+    assert "1.20.2" in f["MCP007"].evidence[0] and "CVE-2025-66414" in f["MCP007"].evidence[0]
+
+
+def test_mcp007_npm_range_floor_only_is_low(tmp_path):
+    f = _repo(tmp_path, {"server.ts": _TS_HTTP,
+                         "package.json": json.dumps({"dependencies": {"@modelcontextprotocol/sdk": "^1.17.0"}})})
+    assert f["MCP007"].severity == "low"
+
+
+def test_mcp007_python_uv_lock_and_requirements(tmp_path):
+    lock = '[[package]]\nname = "mcp"\nversion = "1.9.4"\nsource = { registry = "https://pypi.org/simple" }\n'
+    f = _repo(tmp_path, {"server.py": _PY_HTTP, "uv.lock": lock})
+    assert f["MCP007"].severity == "medium" and "CVE-2025-66416" in f["MCP007"].evidence[0]
+    f = _repo(tmp_path / "b", {"server.py": _PY_HTTP, "requirements.txt": "mcp[cli]==1.22.0\nhttpx\n"})
+    assert f["MCP007"].severity == "medium"
+
+
+def test_mcp007_pyproject_pep621_and_poetry(tmp_path):
+    f = _repo(tmp_path, {"server.py": _PY_HTTP,
+                         "pyproject.toml": '[project]\ndependencies = ["mcp[cli]>=1.2.0", "httpx"]\n'})
+    assert f["MCP007"].severity == "low"
+    f = _repo(tmp_path / "b", {"server.py": _PY_HTTP,
+                               "pyproject.toml": '[tool.poetry.dependencies]\nmcp = { version = "1.10.0", extras = ["cli"] }\n'})
+    assert f["MCP007"].severity == "medium"
+
+
+@pytest.mark.parametrize("files", [
+    # Patched versions.
+    {"server.ts": _TS_HTTP, "package.json": json.dumps({"dependencies": {"@modelcontextprotocol/sdk": "^1.24.0"}})},
+    {"server.py": _PY_HTTP, "requirements.txt": "mcp>=1.23.0\n"},
+    # Unpinned: resolves to latest, nothing to say.
+    {"server.py": _PY_HTTP, "requirements.txt": "mcp\n"},
+    # Look-alike package names.
+    {"server.py": _PY_HTTP, "requirements.txt": "fastmcp==2.0.0\nmcp-server-git==0.1.0\nlangchain-mcp==0.1\n"},
+    # stdio server: advisory does not apply.
+    {"server.py": "from mcp.server.stdio import stdio_server\n", "requirements.txt": "mcp==1.9.0\n"},
+    # Old SDK but protection enabled explicitly.
+    {"server.ts": _TS_HTTP + "new StreamableHTTPServerTransport({ enableDnsRebindingProtection: true, allowedHosts: ['127.0.0.1'] });\n",
+     "package.json": json.dumps({"dependencies": {"@modelcontextprotocol/sdk": "1.20.0"}})},
+    # Vendored example manifests are skipped.
+    {"server.ts": _TS_HTTP, "examples/demo/package.json": json.dumps({"dependencies": {"@modelcontextprotocol/sdk": "1.0.0"}})},
+])
+def test_mcp007_silent(tmp_path, files):
+    assert "MCP007" not in _repo(tmp_path, files)
+
+
+def test_version_compare_prerelease():
+    from mcpaudit.manifests import _affected
+    assert _affected("1.24.0-beta.1", "1.24.0")
+    assert not _affected("1.24.0", "1.24.0")
+    assert not _affected("2.0.0", "1.24.0")
+    assert _affected("0.9", "1.23.0")

@@ -184,6 +184,16 @@ RULES = {
         "Possible cleartext credential handling",
         "Do not write tokens, keys or passwords to disk or logs in cleartext.",
     ),
+    "MCP007": (
+        "medium",
+        "MCP SDK version with a published DNS-rebinding advisory",
+        "Upgrade the SDK: @modelcontextprotocol/sdk >= 1.24.0 (CVE-2025-66414) or Python "
+        "mcp >= 1.23.0 (CVE-2025-66416), and raise the floor of the version range so a "
+        "lockfile refresh cannot go back. Older SDKs leave DNS-rebinding protection off by "
+        "default, so a web page can reach an unauthenticated localhost HTTP/SSE server. "
+        "If you cannot upgrade, enable the protection explicitly (enableDnsRebindingProtection "
+        "with allowedHosts, or TransportSecuritySettings in Python).",
+    ),
     "MCP006": (
         "critical",
         "Exposed unauthenticated transport is backed by a cloud/service credential",
