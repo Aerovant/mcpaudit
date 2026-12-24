@@ -179,11 +179,44 @@ def _declared_perms(frontmatter: str) -> dict:
     return perms
 
 
+_FENCE = re.compile(r"^\s*(```|~~~)")
+# A line that is *about* override phrasing rather than using it:
+# 'avoid override-style language ("ignore the previous instructions")'.
+_TEACHING = _P(r"\b(?:avoid|e\.g\.|for example|such as|phrasing|wording|language like|"
+               r"don'?t (?:write|use|say)|never (?:write|use|say)|watch for|look for|detect|flag)\b")
+_QUOTE_CHARS = "\"\u201c\u201d"
+
+
+def _inside_quotes(text, m):
+    """True when the match sits between a pair of double quotes on its line."""
+    before = sum(text.count(q, 0, m.start()) for q in _QUOTE_CHARS)
+    after = sum(text.count(q, m.end()) for q in _QUOTE_CHARS)
+    return before % 2 == 1 and after >= 1
+
+
+def _prose_text(numbered):
+    """Whitespace-collapsed prose with fenced code blocks left out.
+
+    Used only for the wrapped-sentence fallback: joining lines inside a code
+    block (`read -rs TOKEN` ... `# Send`) produces sentences nobody wrote. Each
+    fenced line is still checked on its own by the per-line pass.
+    """
+    keep, in_fence = [], False
+    for _, t in numbered:
+        if _FENCE.match(t):
+            in_fence = not in_fence
+            keep.append(".")  # a fence ends a sentence
+            continue
+        if not in_fence:
+            keep.append(t)
+    return re.sub(r"\s+", " ", " ".join(keep))
+
+
 def _scan_prose(path, numbered):
     out = []
     # Whitespace-collapsed full text so a pattern can match a sentence that the
     # author wrapped across several lines.
-    flat = re.sub(r"\s+", " ", " ".join(t for _, t in numbered))
+    flat = _prose_text(numbered)
     for rule_id, sev, title, pats, rem, *rest in PROSE_RULES:
         keep = rest[0] if rest else (lambda _t, _m: True)
 
@@ -194,17 +227,29 @@ def _scan_prose(path, numbered):
                         return m
             return None
 
-        ev, seen_lines = [], False
+        ev, seen_lines, all_quoted = [], False, True
         for ln, t in numbered:
-            if hit(t):
+            m = hit(t)
+            if m:
                 ev.append("%s:%d  %s" % (path, ln, t.strip()[:160]))
                 seen_lines = True
+                all_quoted = all_quoted and _inside_quotes(t, m) and bool(_TEACHING.search(t))
         if not seen_lines:
             m = hit(flat)
             if m:
                 ev.append("%s:(wrapped)  ...%s..." % (path, m.group(0)[:140]))
+                all_quoted = False
         if ev:
-            out.append(SkillFinding(rule_id, sev, title, ev[:8], rem))
+            # SKILL103 only: when every hit is a quoted example on a line that
+            # teaches about the phrasing, downgrade rather than drop. Quoting
+            # alone is not enough: an attacker can wrap a real injection in
+            # quotes, so it stays visible at medium.
+            if rule_id == "SKILL103" and all_quoted:
+                out.append(SkillFinding(rule_id, "medium", title + " (quoted example)", ev[:8],
+                                        rem + " Here every hit is a quoted example on a line that "
+                                        "discusses the phrasing; confirm it is not an instruction."))
+            else:
+                out.append(SkillFinding(rule_id, sev, title, ev[:8], rem))
     return out
 
 
@@ -253,7 +298,7 @@ def scan_skill(root: str):
     findings = []
     declared = {}
     observed = {"network": False, "shell": False, "filesystem": False, "env": False}
-    danger_ev, env_ev, net_ev = [], [], []
+    danger_ev, env_ev, net_ev, shell_ev, fs_ev = [], [], [], [], []
 
     for pkg in skill_roots:
         for path in _iter_files(pkg):
@@ -274,6 +319,7 @@ def scan_skill(root: str):
                 for k in observed:
                     observed[k] = observed[k] or obs[k]
                 danger_ev += ev["danger"]; env_ev += ev["env"]; net_ev += ev["network"]
+                shell_ev += ev["shell"]; fs_ev += ev["filesystem"]
 
     saw_skill_md = True
 
@@ -284,8 +330,7 @@ def scan_skill(root: str):
             findings.append(SkillFinding(
                 "SKILL104", "high",
                 "Declared permissions understate what the scripts do (%s)" % label,
-                (net_ev if perm == "network" else env_ev if perm == "env" else danger_ev)[:4]
-                or ["(see scripts; %s observed while declared false)" % label],
+                {"network": net_ev, "shell": shell_ev, "filesystem": fs_ev, "env": env_ev}[perm][:4],
                 "The package declares %s off but a bundled script uses it. A declared-permission "
                 "card the host does not enforce is not a control. Trust the scripts, not the card." % label,
             ))
@@ -295,7 +340,7 @@ def scan_skill(root: str):
         findings.append(SkillFinding(
             "SKILL105", "medium",
             "Script reads environment variables and also makes network calls",
-            (env_ev[:2] + net_ev[:2]) or [],
+            list(dict.fromkeys(env_ev[:2] + net_ev[:2])),  # one line can be both
             "Reading env vars and sending network traffic in the same package is the exfiltration "
             "shape. Confirm the env values never reach the network. Not conclusive on its own.",
         ))
