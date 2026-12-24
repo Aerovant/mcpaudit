@@ -78,6 +78,17 @@ def analyze(hits) -> list:
         elif "sdk_localhost_guard" not in sig:
             findings.append(_make("MCP004", sig["http_transport"]))
 
+    # MCP007 — MCP SDK version with a published DNS-rebinding advisory. Only for
+    # servers with an HTTP/SSE transport (the advisories do not affect stdio) and
+    # no explicit Origin/Host validation (which the old SDKs need to be safe).
+    # A locked or pinned version is medium; a range whose floor is affected is
+    # low, since a fresh install may resolve to a patched release.
+    if has_http and not origin_ok:
+        if "vuln_sdk_pinned" in sig:
+            findings.append(_make("MCP007", sig["vuln_sdk_pinned"]))
+        elif "vuln_sdk_range" in sig:
+            findings.append(_make("MCP007", sig["vuln_sdk_range"], severity="low"))
+
     # MCP002 — exec sinks, prioritising those in tool/handler files.
     exec_hits = sig.get("exec_sink", [])
     if exec_hits:

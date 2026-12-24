@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- MCP007 (new): HTTP/SSE MCP server on an SDK version with a published
+  DNS-rebinding advisory: `@modelcontextprotocol/sdk` < 1.24.0
+  (CVE-2025-66414, GHSA-w48q-cv73-mx4w) or Python `mcp` < 1.23.0
+  (CVE-2025-66416, GHSA-9h52-p55h-vw2f). Medium when locked or pinned, low when
+  only a range floor is affected. Reads npm/uv/poetry lockfiles,
+  `package.json`, `pyproject.toml` (PEP 621 and Poetry) and `requirements*.txt`.
 - SKILL104: evidence for shell and file-write mismatches now shows the script
   lines that use the permission. It showed the SKILL106 "dangerous construct"
   lines, or a placeholder, instead.

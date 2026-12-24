@@ -6,6 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 
+from . import manifests as M
 from . import rules as R
 
 _LINE_COMMENT = {
@@ -79,6 +80,12 @@ def scan_repo(root: str) -> list:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in R.SKIP_DIRS]
         for name in filenames:
+            if M.is_manifest(name):
+                full = os.path.join(dirpath, name)
+                rel = os.path.relpath(full, root)
+                if not R.VENDOR_PATH.search(rel.replace("\\", "/")):
+                    hits.extend(M.scan_manifest(full, rel, Hit, R.MAX_FILE_BYTES))
+                continue
             if os.path.splitext(name)[1].lower() not in R.LANG_BY_EXT:
                 continue
             if R.SKIP_FILE.search(name):
