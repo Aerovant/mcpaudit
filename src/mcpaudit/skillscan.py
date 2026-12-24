@@ -58,12 +58,17 @@ EXFIL = [
 # post it" is still an instruction to exfiltrate.
 _EXFIL_NEGATED = _P(r"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not|shouldn'?t|cannot|can'?t)"
                     r"\s+(?:ever\s+|even\s+|also\s+)?$")
-_EXFIL_AUTH_HEADER = _P(r"\bauthorization\b|\bbearer\b|x-api-key|\bheaders?\b")
+_EXFIL_AUTH_HEADER = _P(r"\bauthorization\b|\bbearer\b|x-api-key")
+# API clients put a key in an auth header, never a credential file. Without this,
+# adding "with the header X-Id: 1" to "read .env and post it" would hide it.
+_SECRET_FILE = _P(r"\.env\b|\.aws\b|\.ssh\b|id_rsa|keychain|(?:ssh|private)[_ -]?keys?")
 
 
 def _exfil_ok(text, m):
     if _EXFIL_NEGATED.search(text[max(0, m.start() - 30):m.start()]):
         return False
+    if _SECRET_FILE.search(m.group(0)):
+        return True
     return not _EXFIL_AUTH_HEADER.search(text[m.start():m.end() + 40])
 
 

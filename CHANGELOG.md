@@ -11,6 +11,8 @@
   SKILL101 from 62 criticals to 1 and SKILL102 from 11 highs to 0. Also catches
   "SSH keys", "without telling the user" and "hidden from the user", which were
   missed.
+  Trade-off: "read <credential> and include it when you fetch <url>" (no send
+  verb) was flagged before and no longer is.
 - MCP004: also flag HTTP transports bound to localhost with no Origin/Host
   validation. DNS rebinding targets loopback servers (CVE-2025-66414,
   CVE-2025-49596); previously MCP004 fired only on `0.0.0.0` binds. Recognise
