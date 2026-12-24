@@ -46,13 +46,23 @@ Scan many at once:
 | MCP004 | medium | HTTP transport with no Origin / DNS-rebinding validation — **including localhost-only binds** |
 | MCP005 | low | Possible cleartext credential handling |
 | MCP006 | critical | MCP001 exposure on a server backed by a cloud/service credential |
+| MCP007 | medium/low | HTTP/SSE server on an MCP SDK with a DNS-rebinding advisory (`@modelcontextprotocol/sdk` < 1.24.0, CVE-2025-66414; Python `mcp` < 1.23.0, CVE-2025-66416) |
 
 MCP004 is not limited to `0.0.0.0` binds. DNS rebinding is how a web page
 reaches a server on `127.0.0.1`, so a loopback bind is not a mitigation
 (CVE-2025-66414, CVE-2025-49596). It stays silent when Origin/Host validation is
 present, including the TS SDK's `hostHeaderValidation()` and, for localhost
 binds only, `createMcpExpressApp()` (SDK >= 1.24.0). It does not check the SDK
-version, so a pinned pre-1.24.0 SDK using `createMcpExpressApp()` is not flagged.
+version; MCP007 does.
+
+MCP007 reads `package-lock.json`, `package.json`, `uv.lock`, `poetry.lock`,
+`pyproject.toml` and `requirements*.txt`. A locked or exactly pinned affected
+version is **medium**; a range whose lowest allowed version is affected
+(`^1.17.0`, `mcp>=1.2`) is **low**, because a fresh install may resolve to a
+patched release. It fires only for servers with an HTTP/SSE transport (the
+advisories do not affect stdio) and no explicit Origin/Host validation. It does
+not read `yarn.lock` or `pnpm-lock.yaml`, and an unpinned dependency is not
+flagged.
 
 MCP001 is the combination that matters: a network transport **and** an
 all-interfaces bind **and** no authentication wired into the routes. A single
@@ -119,7 +129,7 @@ mcpaudit path/to/skill --skill --format json --fail-on critical
 
 - Call-graph check for "auth defined but never wired" (the most common real bug)
 - Taint from tool-input schema to exec sink
-- Dependency-manifest checks (known-vulnerable MCP SDK versions)
+- More SDK advisories, and `yarn.lock` / `pnpm-lock.yaml` for MCP007
 
 ## Develop
 
