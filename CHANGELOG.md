@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- SKILL104: evidence for shell and file-write mismatches now shows the script
+  lines that use the permission. It showed the SKILL106 "dangerous construct"
+  lines, or a placeholder, instead.
+- SKILL101/102/103: the wrapped-sentence fallback no longer joins lines inside
+  fenced code blocks into a fake sentence (each fenced line is still checked on
+  its own).
+- SKILL103: when every hit is a quoted example on a line that discusses the
+  phrasing (`avoid override-style language ("ignore ...")`), report it at
+  medium as "(quoted example)" instead of high. Not dropped: quotes alone can
+  wrap a real injection.
+- SKILL105: no duplicate evidence line when one line both reads env and sends.
+- Result on `anthropics/skills`: 0 critical, 0 high (was 1 critical, 1 high).
 - `--skill` precision: SKILL101 no longer fires on a credential that is only
   *read* (it now needs a send verb too), on model "tokens" (`max_tokens`,
   token counts), on negated instructions ("Do not read .env ..."), or on a key
