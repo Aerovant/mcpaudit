@@ -64,6 +64,13 @@ advisories do not affect stdio) and no explicit Origin/Host validation. It does
 not read `yarn.lock` or `pnpm-lock.yaml`, and an unpinned dependency is not
 flagged.
 
+Python FastMCP servers (official `mcp.server.fastmcp` and standalone `fastmcp`)
+count as HTTP/SSE when they run FastMCP's own network transport
+(`mcp.run(transport="sse" | "streamable-http" | "http")`, `run_*_async()`, or
+`*_app()`), and FastMCP auth (`auth=...Provider(...)`, `token_verifier=`) counts
+as auth wired. A FastMCP-only server on localhost does not get MCP004:
+`mcp` >= 1.23.0 enables DNS-rebinding protection for loopback hosts itself.
+
 MCP001 is the combination that matters: a network transport **and** an
 all-interfaces bind **and** no authentication wired into the routes. A single
 all-interfaces string inside an allow-list, or a safe `spawn(cmd, args)` with no

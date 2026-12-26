@@ -64,6 +64,19 @@ SIGNALS = {
         (_rx(r"uvicorn\.run\(|FastAPI\(|Starlette\(|starlette|aiohttp\.web|from\s+aiohttp\s+import\s+web\b|Flask\(|HTTPServer\("), "py"),
         (_rx(r"http\.ListenAndServe\(|gin\.|mux\.|chi\."), "go"),
     ],
+    # FastMCP's own network transports (official SDK `mcp.server.fastmcp` and
+    # standalone `fastmcp`): mcp.run(transport="sse" | "streamable-http" | "http"),
+    # the run_*_async() variants, and the *_app() ASGI factories. Kept apart from
+    # http_transport because the official SDK (>= 1.23.0) turns DNS-rebinding
+    # protection on by itself when FastMCP's host is loopback, so these count as
+    # network exposure for MCP001/003/006/007 and the all-interfaces MCP004 case,
+    # not for the localhost-only MCP004 case. Assignment only: `transport == "sse"`
+    # is a branch, not a choice.
+    "py_native_http": [
+        (_rx(r"""\btransport\s*=\s*["'](?:sse|streamable[-_]http|http)["']"""), "py"),
+        (_rx(r"""\btransport\w*\s*=\s*os\.(?:getenv|environ\.get)\([^)]*,\s*["'](?:sse|streamable[-_]http|http)["']"""), "py"),
+        (_rx(r"\.(?:sse_app|streamable_http_app|http_app)\(|\brun_(?:sse|streamable_http|http)_async\("), "py"),
+    ],
     # Auth is opt-in and defaults off.
     "auth_off": [
         (_rx(r"oauth[_ ]?enabled\s*[:=]\s*False"), "py"),
@@ -79,6 +92,10 @@ SIGNALS = {
         (_rx(r"validate_auth_header\s*\(|verify_token\s*\(|check_auth\s*\(|Depends\(\s*\w*auth"), "py"),
         (_rx(r"app\.use\(\s*\w*[Aa]uth"), "js"),
         (_rx(r"@require_auth|require_auth\s*=\s*True|require_auth\s*:\s*True"), None),
+        # FastMCP auth: FastMCP(auth=BearerAuthProvider(...) / JWTVerifier(...)) in
+        # standalone fastmcp; token_verifier= / auth_server_provider= in the
+        # official SDK. `auth=None` and `token_verifier: X | None = None` do not count.
+        (_rx(r"\bauth\s*=\s*\w*(?:Provider|Verifier|AuthSettings)\(|\b(?:token_verifier|auth_server_provider)\s*=\s*(?!None\b)\w"), "py"),
     ],
     # Origin validation / DNS-rebinding protection (mitigating).
     "origin_check": [

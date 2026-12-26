@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- MCP001/003/006/007 miss: Python FastMCP servers that use FastMCP's own
+  network transport were not seen as HTTP servers, so
+  `FastMCP(host="0.0.0.0")` + `mcp.run(transport="sse")` (the shape
+  HUNTING.md searches for) produced no findings. Now recognised:
+  `transport="sse" | "streamable-http" | "http"` (literal or an
+  `os.getenv` default), `run_*_async()`, and `sse_app()` /
+  `streamable_http_app()` / `http_app()`. FastMCP auth
+  (`auth=...Provider(...)` / `...Verifier(...)`, `token_verifier=`,
+  `auth_server_provider=`) now counts as auth wired, so authenticated FastMCP
+  servers are not flagged. A FastMCP-only server bound to localhost does not get
+  MCP004, because `mcp` >= 1.23.0 turns DNS-rebinding protection on for loopback
+  hosts by itself; MCP007 still flags older SDKs. Not covered: the transport
+  passed only through a CLI flag default (`--transport` with `default="sse"`).
+- Evidence lists no longer repeat a line that carries two signals.
 - MCP004 precision: recognise the Origin guards the official reference servers
   (`modelcontextprotocol/servers`) use: `origin_allowed(...)`,
   `*OriginMiddleware(...)` / `add_middleware(*OriginMiddleware)`, and
