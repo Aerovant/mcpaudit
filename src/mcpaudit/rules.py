@@ -22,6 +22,10 @@ LANG_BY_EXT = {
 SKIP_DIRS = {".git", "node_modules", "dist", "build", "vendor", ".venv",
              "venv", "__pycache__", ".mypy_cache", "coverage", ".next",
              "test", "tests", "__tests__", "testdata", "e2e", "spec"}
+# Skipped like the rest, but counted: a published npm package often has all its
+# code here, and skipping all of it must not read as a clean result.
+BUILD_DIRS = {"dist", "build"}
+TYPE_DECL = re.compile(r"\.d\.[cm]?ts$", re.IGNORECASE)  # types only, no code to check
 SKIP_FILE = re.compile(r"\.(?:test|spec)\.|[._]test\.|^conftest\.py$", re.IGNORECASE)
 
 # Third-party code copied straight into the repo tree (not under node_modules/.venv).

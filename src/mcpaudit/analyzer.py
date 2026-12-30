@@ -109,6 +109,6 @@ def analyze(hits) -> list:
     return findings
 
 
-def analyze_repo(root: str) -> tuple:
-    hits = scan_repo(root)
+def analyze_repo(root: str, coverage=None) -> tuple:
+    hits = scan_repo(root, coverage)
     return hits, analyze(hits)

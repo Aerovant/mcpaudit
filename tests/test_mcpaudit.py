@@ -93,8 +93,8 @@ def test_cli_exit_codes_and_json(capsys, tmp_path):
     assert main([SAFE, "--fail-on", "high"]) == 0
 
     missing = tmp_path / "nope"
-    # a missing path scans as empty, not an error
-    assert main([str(missing)]) == 0
+    # a missing path is an error: a typo must not pass a CI gate
+    assert main([str(missing)]) == 2
 
 
 def _exec_hit(line, lang):
