@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import __version__
 from . import rules as R
 from .analyzer import analyze_repo
 from .report import to_json, to_text
+from .scanner import Coverage
 
 
 def build_parser():
@@ -24,7 +26,8 @@ def build_parser():
                         "permissions) instead of an MCP server")
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.add_argument("--fail-on", choices=R.SEVERITIES, default="high",
-                   help="exit 1 if any finding is at or above this severity (default: high)")
+                   help="exit 1 if any finding is at or above this severity (default: high); "
+                        "exit 2 on an error or if no source code was read")
     p.add_argument("--output", help="write the report to this file instead of stdout")
     return p
 
@@ -57,13 +60,18 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if args.skill:
         return _run_skill(args)
+    if not os.path.exists(args.path):
+        print("mcpaudit: error: no such file or directory: %s" % args.path, file=sys.stderr)
+        return 2
+    coverage = Coverage()
     try:
-        hits, findings = analyze_repo(args.path)
+        hits, findings = analyze_repo(args.path, coverage)
     except Exception as exc:  # noqa: BLE001
         print("mcpaudit: error: %s" % exc, file=sys.stderr)
         return 2
 
-    report = to_json(args.path, hits, findings) if args.format == "json" else to_text(args.path, hits, findings)
+    render = to_json if args.format == "json" else to_text
+    report = render(args.path, hits, findings, coverage)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(report)
@@ -71,7 +79,10 @@ def main(argv=None) -> int:
         sys.stdout.write(report if report.endswith("\n") else report + "\n")
 
     threshold = R.SEVERITIES.index(args.fail_on)
-    return 1 if any(R.SEVERITIES.index(f.severity) >= threshold for f in findings) else 0
+    if any(R.SEVERITIES.index(f.severity) >= threshold for f in findings):
+        return 1
+    # Nothing was read: passing a CI gate on that would be a false clean result.
+    return 0 if coverage.checked else 2
 
 
 if __name__ == "__main__":

@@ -77,6 +77,15 @@ that is opt-in and off by default). A single
 all-interfaces string inside an allow-list, or a safe `spawn(cmd, args)` with no
 shell, is deliberately not flagged.
 
+## Exit codes
+
+- `0`: source was read, and nothing is at or above `--fail-on`
+- `1`: at least one finding is at or above `--fail-on`
+- `2`: an error, or **not checked** because no source code was read
+
+Published npm packages often contain only `dist/`, which is skipped. Scan the
+project's source repository instead, or point mcpaudit at the `dist/` folder.
+
 ## Honest limits
 
 - This is **triage, not proof**. Every finding needs manual confirmation. Absence

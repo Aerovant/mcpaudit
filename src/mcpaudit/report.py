@@ -13,17 +13,43 @@ def _summary(findings):
     return {s: counts.get(s, 0) for s in reversed(R.SEVERITIES)}
 
 
-def to_json(target, hits, findings) -> str:
+def _skipped(cov) -> list:
+    return [text % n for n, text in (
+        (cov.skipped_build, "%d source file(s) in dist/ or build/"),
+        (cov.skipped_large, "%d file(s) over the size limit"),
+        (cov.unreadable, "%d unreadable file(s)"),
+    ) if n]
+
+
+def to_json(target, hits, findings, coverage=None) -> str:
+    cov = {} if coverage is None else {
+        "status": "checked" if coverage.checked else "not_checked",
+        "files_read": coverage.files_read,
+        "files_skipped": {"build_output": coverage.skipped_build,
+                          "too_large": coverage.skipped_large,
+                          "unreadable": coverage.unreadable},
+    }
     return json.dumps({
         "target": target,
+        **cov,
         "files_with_signals": len({h.path for h in hits}),
         "summary": _summary(findings),
         "findings": [f.to_dict() for f in findings],
     }, indent=2)
 
 
-def to_text(target, hits, findings) -> str:
+def to_text(target, hits, findings, coverage=None) -> str:
     lines = ["mcpaudit report", "target: %s" % target]
+    if coverage is not None:
+        skipped = _skipped(coverage)
+        lines.append("source files read: %d" % coverage.files_read
+                     + ("  (skipped: %s)" % ", ".join(skipped) if skipped else ""))
+        if not coverage.checked and not findings:
+            lines += ["", "NOT CHECKED: no source code was read, so this is not a clean result."]
+            if coverage.skipped_build:
+                lines.append("Scan the project's source repository, or point mcpaudit at the "
+                             "dist/ or build/ folder itself.")
+            return "\n".join(lines) + "\n"
     counts = _summary(findings)
     lines.append("findings: " + "  ".join("%s=%d" % (s, counts[s]) for s in counts))
     lines.append("")

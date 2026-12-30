@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A scan that reads no source code now says `NOT CHECKED` and exits 2. Before, it
+  printed "No findings" and exited 0. Published npm packages often ship only
+  `dist/`, which is skipped. A path that does not exist also exits 2 now.
+  Reports show how many files were read and skipped; JSON adds `status`,
+  `files_read` and `files_skipped`.
 - MCP001 miss: auth that is wired but opt-in and off by default no longer hides
   the finding (CVE-2026-49257, mcp-pinot 3.0.1: the provider sits under
   `if oauth_enabled:`, default false, bound to 0.0.0.0). A TS/JS `requireAuth`
