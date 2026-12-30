@@ -299,3 +299,48 @@ def test_version_compare_prerelease():
     assert not _affected("1.24.0", "1.24.0")
     assert not _affected("2.0.0", "1.24.0")
     assert _affected("0.9", "1.23.0")
+
+
+_EXPOSED_TS = (
+    'import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";\n'
+    'import express from "express";\n'
+    '{auth}\n'
+    'const app = express();\n'
+    'app.post("/mcp", {route});\n'
+    'app.listen(3000, "0.0.0.0");\n'
+)
+
+
+def _sig_hit(signal, line, lang="js"):
+    from mcpaudit.rules import SIGNALS
+    return any(rx.search(line) for rx, lg in SIGNALS[signal] if lg in (None, lang))
+
+
+@pytest.mark.parametrize("auth_line", [
+    "const config = { port: 3000, requireAuth: false };",
+    'const requireAuth = process.env.REQUIRE_AUTH === "true";',
+    "const requireAuth = opts.requireAuth ?? false;",
+    "interface Opts { requireAuth?: boolean }",
+])
+def test_mcp001_not_hidden_by_a_requireauth_flag_that_is_off(tmp_path, auth_line):
+    # A config flag named requireAuth used to count as "auth wired" whatever its
+    # value, so an all-interfaces server with auth off lost its critical finding.
+    src = _EXPOSED_TS.replace("{auth}", auth_line).replace("{route}", "handler")
+    assert "MCP001" in _scan_src(tmp_path, "server.ts", src)
+
+
+@pytest.mark.parametrize("auth_line,route", [
+    ('import { requireAuth } from "./auth.js";', "requireAuth, handler"),
+    ("const config = { requireAuth: true };", "handler"),
+    ("", "authMiddleware, handler"),
+])
+def test_mcp001_still_silent_when_requireauth_is_wired(tmp_path, auth_line, route):
+    src = _EXPOSED_TS.replace("{auth}", auth_line).replace("{route}", route)
+    assert "MCP001" not in _scan_src(tmp_path, "server.ts", src)
+
+
+def test_env_opt_in_auth_is_auth_off_but_opt_out_is_not():
+    assert _sig_hit("auth_off", 'const requireAuth = process.env.REQUIRE_AUTH === "true";')
+    assert _sig_hit("auth_off", "enableAuth: process.env.ENABLE_AUTH == 'true',")
+    # Default on: unset env leaves auth enabled.
+    assert not _sig_hit("auth_off", 'const requireAuth = process.env.REQUIRE_AUTH !== "false";')
