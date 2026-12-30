@@ -85,10 +85,16 @@ SIGNALS = {
         (_rx(r"""AUTH[_ ]?ENABLED["']?\s*,\s*["']false"""), None),
         (_rx(r"""(?:oauth|auth)[_ ]?enabled.*os\.getenv\([^)]*["']false"""), "py"),
         (_rx(r"enable[_ ]?auth\s*[:=]\s*false"), "js"),
+        # Opt-in from the environment: unset means off (`requireAuth = process.env.X === "true"`).
+        (_rx(r"""(?:require|enable)[_ ]?auth\w*\s*[:=]\s*process\.env\.\w+\s*===?\s*["']true["']"""), "js"),
     ],
     # Auth actually wired into request handling (mitigating).
     "auth_wired": [
-        (_rx(r"authMiddleware|requireAuth\b|verifyToken\(|checkAuth\("), "js"),
+        # requireAuth as middleware or a call, or set to true. Not the config flag
+        # being declared or defaulted (`requireAuth: false`, `requireAuth = env === "true"`,
+        # `requireAuth?: boolean`, `opts.requireAuth ?? false`): that hid MCP001.
+        (_rx(r"authMiddleware|requireAuth\b(?!\s*(?:[:?|]|=(?!=)))|requireAuth\s*[:=]\s*true\b"
+             r"|verifyToken\(|checkAuth\("), "js"),
         (_rx(r"validate_auth_header\s*\(|verify_token\s*\(|check_auth\s*\(|Depends\(\s*\w*auth"), "py"),
         (_rx(r"app\.use\(\s*\w*[Aa]uth"), "js"),
         (_rx(r"@require_auth|require_auth\s*=\s*True|require_auth\s*:\s*True"), None),
