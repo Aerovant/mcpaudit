@@ -37,7 +37,8 @@ def _make(rule_id, hits, severity=None) -> Finding:
         rule_id=rule_id,
         severity=severity or default_sev,
         title=title,
-        evidence=[_loc(h) for h in hits[:8]],
+        # One line can carry two signals (bind and transport in the same call).
+        evidence=list(dict.fromkeys(_loc(h) for h in hits))[:8],
         remediation=remediation,
     )
 
@@ -47,15 +48,20 @@ def analyze(hits) -> list:
     findings = []
 
     has_http = "http_transport" in sig
+    # FastMCP's own transports are network exposure too (see rules.py).
+    has_net = has_http or "py_native_http" in sig
+    net_hits = sig.get("http_transport", []) + sig.get("py_native_http", [])
     bind_all = sig.get("bind_all", [])
     auth_wired = "auth_wired" in sig
     auth_off = sig.get("auth_off", [])
     origin_ok = "origin_check" in sig
 
     # MCP001 — the money finding: network transport, all-interfaces bind, no auth wired.
-    exposed = has_http and bind_all and not auth_wired
+    # Auth that is wired but opt-in and off by default is still an open server as
+    # shipped (CVE-2026-49257, mcp-pinot: `if oauth_enabled:` around the provider).
+    exposed = has_net and bind_all and (not auth_wired or auth_off)
     if exposed:
-        findings.append(_make("MCP001", bind_all + sig["http_transport"][:2]))
+        findings.append(_make("MCP001", bind_all + net_hits[:2]))
 
     # MCP006 — exposed AND backed by a cloud/service credential: the high-impact case.
     if exposed and "cred_backed" in sig:
@@ -64,7 +70,7 @@ def analyze(hits) -> list:
     # MCP003 — auth opt-in and off by default.
     if auth_off:
         # High when it combines with an exposed HTTP transport, else medium.
-        sev = "high" if (has_http and bind_all) else "medium"
+        sev = "high" if (has_net and bind_all) else "medium"
         findings.append(_make("MCP003", auth_off, severity=sev))
 
     # MCP004 — HTTP transport without origin / DNS-rebinding validation.
@@ -72,10 +78,10 @@ def analyze(hits) -> list:
     # page rebinds its own hostname to 127.0.0.1 and talks to the local port
     # (CVE-2025-66414 in the TS SDK, CVE-2025-49596 in MCP Inspector). The MCP
     # transport spec requires servers to validate Origin on every connection.
-    if has_http and not origin_ok:
+    if has_net and not origin_ok:
         if bind_all:
             findings.append(_make("MCP004", bind_all))
-        elif "sdk_localhost_guard" not in sig:
+        elif has_http and "sdk_localhost_guard" not in sig:
             findings.append(_make("MCP004", sig["http_transport"]))
 
     # MCP007 — MCP SDK version with a published DNS-rebinding advisory. Only for
@@ -83,7 +89,7 @@ def analyze(hits) -> list:
     # no explicit Origin/Host validation (which the old SDKs need to be safe).
     # A locked or pinned version is medium; a range whose floor is affected is
     # low, since a fresh install may resolve to a patched release.
-    if has_http and not origin_ok:
+    if has_net and not origin_ok:
         if "vuln_sdk_pinned" in sig:
             findings.append(_make("MCP007", sig["vuln_sdk_pinned"]))
         elif "vuln_sdk_range" in sig:
