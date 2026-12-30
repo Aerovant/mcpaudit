@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- MCP001 miss: auth that is wired but opt-in and off by default no longer hides
+  the finding (CVE-2026-49257, mcp-pinot 3.0.1: the provider sits under
+  `if oauth_enabled:`, default false, bound to 0.0.0.0). A TS/JS `requireAuth`
+  config flag being declared or defaulted off no longer counts as auth wired.
+- MCP001 precision: `app.use("/mcp", authenticateToken)` counts as auth wired,
+  and comparing a host with "0.0.0.0" is not a bind. Both came from a false
+  critical on `@notionhq/notion-mcp-server`.
 - MCP001/003/006/007 miss: Python FastMCP servers that use FastMCP's own
   network transport were not seen as HTTP servers, so
   `FastMCP(host="0.0.0.0")` + `mcp.run(transport="sse")` (the shape

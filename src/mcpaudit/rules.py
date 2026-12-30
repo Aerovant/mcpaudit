@@ -40,7 +40,8 @@ MAX_FILE_BYTES = 1_000_000
 
 # --- signals ---
 # Each signal: name -> list of (compiled regex, langs or None for any).
-_ALL_IFACE = r"""["'](?:0\.0\.0\.0|::0?|0)["']"""
+# A comparison (`host === "0.0.0.0"`) tests the address, it does not bind to it.
+_ALL_IFACE = r"""(?<![=!]=)(?<![=!]=\s)["'](?:0\.0\.0\.0|::0?|0)["'](?!\s*[=!]=)"""
 _BIND_KW = r"\b(?:host|listen|bind|serve|uvicorn|run|sse|http)\b"
 
 
@@ -96,7 +97,8 @@ SIGNALS = {
         (_rx(r"authMiddleware|requireAuth\b(?!\s*(?:[:?|]|=(?!=)))|requireAuth\s*[:=]\s*true\b"
              r"|verifyToken\(|checkAuth\("), "js"),
         (_rx(r"validate_auth_header\s*\(|verify_token\s*\(|check_auth\s*\(|Depends\(\s*\w*auth"), "py"),
-        (_rx(r"app\.use\(\s*\w*[Aa]uth"), "js"),
+        # With or without a mount path: app.use(auth) / app.use("/mcp", authenticateToken).
+        (_rx(r"""app\.use\(\s*(?:["'][^"']*["']\s*,\s*)?\w*[Aa]uth"""), "js"),
         (_rx(r"@require_auth|require_auth\s*=\s*True|require_auth\s*:\s*True"), None),
         # FastMCP auth: FastMCP(auth=BearerAuthProvider(...) / JWTVerifier(...)) in
         # standalone fastmcp; token_verifier= / auth_server_provider= in the
@@ -177,7 +179,7 @@ TOOL_PATH_HINT = re.compile(r"(?:^|/)(?:tools?|handlers?|server|mcp)(?:/|\.|_)",
 RULES = {
     "MCP001": (
         "critical",
-        "HTTP/SSE transport binds all interfaces with no authentication wired",
+        "HTTP/SSE transport binds all interfaces with no authentication wired or on by default",
         "Bind to localhost by default, and require authentication on every MCP route "
         "before any non-loopback bind is allowed. An exposed, unauthenticated MCP server "
         "is a remote tool-execution endpoint for anyone who can reach the port.",

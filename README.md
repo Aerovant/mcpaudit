@@ -72,7 +72,8 @@ as auth wired. A FastMCP-only server on localhost does not get MCP004:
 `mcp` >= 1.23.0 enables DNS-rebinding protection for loopback hosts itself.
 
 MCP001 is the combination that matters: a network transport **and** an
-all-interfaces bind **and** no authentication wired into the routes. A single
+all-interfaces bind **and** no authentication wired into the routes (or auth
+that is opt-in and off by default). A single
 all-interfaces string inside an allow-list, or a safe `spawn(cmd, args)` with no
 shell, is deliberately not flagged.
 

@@ -57,7 +57,9 @@ def analyze(hits) -> list:
     origin_ok = "origin_check" in sig
 
     # MCP001 — the money finding: network transport, all-interfaces bind, no auth wired.
-    exposed = has_net and bind_all and not auth_wired
+    # Auth that is wired but opt-in and off by default is still an open server as
+    # shipped (CVE-2026-49257, mcp-pinot: `if oauth_enabled:` around the provider).
+    exposed = has_net and bind_all and (not auth_wired or auth_off)
     if exposed:
         findings.append(_make("MCP001", bind_all + net_hits[:2]))
 
