@@ -32,7 +32,7 @@ def to_json(target, hits, findings, coverage=None) -> str:
     return json.dumps({
         "target": target,
         **cov,
-        "files_with_signals": len({h.path for h in hits}),
+        "files_with_signals": len({h.path for h in hits if not h.signal.startswith("startup_")}),
         "summary": _summary(findings),
         "findings": [f.to_dict() for f in findings],
     }, indent=2)

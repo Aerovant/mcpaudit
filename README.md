@@ -93,6 +93,8 @@ project's source repository instead, or point mcpaudit at the `dist/` folder.
 - It is pattern-based, not a full parser. It can miss auth that is wired in a way
   it doesn't recognise, and it can flag auth-off defaults that a deployment
   overrides. Read the evidence lines.
+- A startup check that refuses to run without auth on a public host is recognised
+  in Python only, and only in its plain form. Other forms are still flagged.
 - Test code is skipped by default.
 - Languages: Python, TypeScript/JavaScript, Go.
 
