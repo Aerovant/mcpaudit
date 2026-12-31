@@ -6,6 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 
+from . import guards as G
 from . import manifests as M
 from . import rules as R
 
@@ -99,6 +100,9 @@ def scan_file(path: str, rel: str, coverage: Coverage | None = None) -> list:
                 if regex.search(code):
                     hits.append(Hit(signal, rel, line_no, code.strip()[:200]))
                     break  # one hit per signal per line is enough
+    if lang == "py" and has_code:
+        for signal, lines in zip(("startup_guarded", "startup_unguarded"), G.startup_guard(source)):
+            hits.extend(Hit(signal, rel, n, "") for n in lines)
     if has_code and lang and not R.TYPE_DECL.search(path):
         coverage.files_read += 1
     return hits

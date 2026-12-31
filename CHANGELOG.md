@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- MCP001/MCP006 precision: a Python server that refuses to start when auth is off
+  and the host is public is no longer critical, and its MCP003 is medium. This is
+  how mcp-pinot 3.1.0 fixed CVE-2026-49257. The check must end the process and run
+  before every network start in the package; anything less clear is still flagged
+  (see `guards.py`). Python only.
 - A scan that reads no source code now says `NOT CHECKED` and exits 2. Before, it
   printed "No findings" and exited 0. Published npm packages often ship only
   `dist/`, which is skipped. A path that does not exist also exits 2 now.

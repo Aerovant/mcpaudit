@@ -59,7 +59,10 @@ def analyze(hits) -> list:
     # MCP001 — the money finding: network transport, all-interfaces bind, no auth wired.
     # Auth that is wired but opt-in and off by default is still an open server as
     # shipped (CVE-2026-49257, mcp-pinot: `if oauth_enabled:` around the provider).
-    exposed = has_net and bind_all and (not auth_wired or auth_off)
+    # Not exposed: a Python server that exits when auth is off and the host is public.
+    refuses_to_start = ("startup_guarded" in sig and "startup_unguarded" not in sig
+                        and all(h.path.endswith(".py") for h in bind_all))
+    exposed = has_net and bind_all and (not auth_wired or auth_off) and not refuses_to_start
     if exposed:
         findings.append(_make("MCP001", bind_all + net_hits[:2]))
 
@@ -70,7 +73,7 @@ def analyze(hits) -> list:
     # MCP003 — auth opt-in and off by default.
     if auth_off:
         # High when it combines with an exposed HTTP transport, else medium.
-        sev = "high" if (has_net and bind_all) else "medium"
+        sev = "high" if (has_net and bind_all and not refuses_to_start) else "medium"
         findings.append(_make("MCP003", auth_off, severity=sev))
 
     # MCP004 — HTTP transport without origin / DNS-rebinding validation.
